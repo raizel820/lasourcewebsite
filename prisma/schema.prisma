@@ -78,6 +78,14 @@ model ProductionLine {
   shortDesc   String?   // JSON string {en, fr, ar}
   images      String    @default("[]") // JSON array
   coverImage  String?
+  
+  // Specifications stored as JSON: {en: [{key, value}], fr: [...], ar: [...]}
+  specs       String?   // JSON
+  
+  // Pricing
+  basePrice   Float?
+  currency    String    @default("DZD")
+  
   featured    Boolean   @default(false)
   status      String    @default("draft")
   order       Int       @default(0)
@@ -139,14 +147,17 @@ model Project {
 
 // Services
 model Service {
-  id          String   @id @default(cuid())
-  title       String   // JSON string {en, fr, ar}
-  description String   // JSON string {en, fr, ar}
-  icon        String?  // Lucide icon name
-  features    String?  // JSON string {en, fr, ar} - array of features
+  id          String           @id @default(cuid())
+  title       String           // JSON string {en, fr, ar}
+  description String           // JSON string {en, fr, ar}
+  icon        String?          // Lucide icon name
+  features    String?          // JSON string {en, fr, ar} - array of features
   image       String?
-  order       Int      @default(0)
-  status      String   @default("draft")
+  formType    String           @default("general") // general, import, maintenance
+  order       Int              @default(0)
+  status      String           @default("draft")
+  
+  inquiries   ServiceInquiry[]
   
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -190,6 +201,30 @@ model Lead {
   subject         String?
   status          String   @default("new") // new, contacted, qualified, closed
   notes           String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Service inquiries (from service forms)
+model ServiceInquiry {
+  id                      String   @id @default(cuid())
+  name                    String
+  email                   String?
+  phone                   String?
+  company                 String?
+  serviceId               String
+  service                 Service  @relation(fields: [serviceId], references: [id])
+  pdfUrl                  String?
+  pdfName                 String?
+  productionLineId        String?
+  productionLineName      String?  // JSON string {en, fr, ar}
+  productionLineCapacity  String?
+  machinesList            String?  // JSON array of {id, name}
+  generalDescription      String?
+  totalCapacity           String?
+  status                  String   @default("new") // new, contacted, qualified, closed
+  notes                   String?
   
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

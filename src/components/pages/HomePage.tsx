@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Wrench, Ship, Settings, GraduationCap, ClipboardList, ArrowRight, Factory, Users, Globe, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Wrench, Ship, Settings, GraduationCap, ClipboardList, ArrowRight, Factory, Users, Globe, Clock, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -93,7 +93,7 @@ export function HomePage() {
         const endpoints = [
           { url: '/api/machines?limit=6&featured=true', setter: (d: any) => setMachines(d.data || d.machines || []) },
           { url: '/api/categories', setter: (d: any) => setCategories(d.data || d.categories || []) },
-          { url: '/api/services?limit=5', setter: (d: any) => setServices(d.data || d.services || []) },
+          { url: '/api/services?limit=20', setter: (d: any) => setServices(d.data || d.services || []) },
           { url: '/api/partners', setter: (d: any) => setPartners(d.data || d.partners || []) },
           { url: '/api/news?limit=3&status=published', setter: (d: any) => setNews(d.data || d.news || []) },
         ];
@@ -283,43 +283,65 @@ export function HomePage() {
             title={t.services.title}
             subtitle={t.services.subtitle}
           />
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-48 rounded-xl" />
-              ))
-            ) : services.length > 0 ? (
-              services.slice(0, 5).map((service, i) => {
-                const IconComponent = DEFAULT_SERVICE_ICONS[i % DEFAULT_SERVICE_ICONS.length];
+          {loading ? (
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-64 rounded-xl" />
+              ))}
+            </div>
+          ) : services.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <Wrench className="h-12 w-12 mx-auto mb-4 opacity-30" />
+              <p>{locale === 'ar' ? 'لا توجد خدمات حالياً' : locale === 'fr' ? 'Aucun service disponible' : 'No services available'}</p>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {services.map((service, i) => {
+                const isReversed = i % 2 !== 0;
+                const name = getLocalizedValue(service.title || service.name, locale);
+                const desc = getLocalizedValue(service.description, locale);
+                const features = getLocalizedArray(service.features || '', locale);
+                const serviceImg = getEntityCoverImage(service);
+
                 return (
-                  <Card key={service.id} className="text-center hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
-                    <CardContent className="pt-8 px-5 flex flex-col items-center">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4">
-                        <IconComponent className="h-7 w-7" />
+                  <Card key={service.id} className="overflow-hidden">
+                    <div className={`grid grid-cols-1 lg:grid-cols-2 ${isReversed ? 'lg:grid-flow-dense' : ''}`}>
+                      {/* Icon / Visual */}
+                      <div className={`flex items-center justify-center p-8 lg:p-12 ${isReversed ? 'lg:col-start-2' : ''} bg-gradient-to-br from-primary/5 to-primary/10`}>
+                        {serviceImg ? (
+                          <img src={serviceImg} alt={name} className="w-full h-full object-contain rounded-xl" style={{ maxHeight: '280px' }} />
+                        ) : (
+                          <div className="text-center">
+                            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 text-primary mx-auto mb-4">
+                              <Wrench className="h-10 w-10" />
+                            </div>
+                            <Badge variant="secondary" className="mb-2">
+                              {String(i + 1).padStart(2, '0')}
+                            </Badge>
+                          </div>
+                        )}
                       </div>
-                      <h3 className="font-semibold text-base mb-2">
-                        {getLocalizedValue(service.title || service.name, locale)}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        {truncateText(getLocalizedValue(service.shortDescription || service.shortDesc || service.description, locale), 100)}
-                      </p>
-                    </CardContent>
+                      {/* Content */}
+                      <div className="p-8 lg:p-12 flex flex-col justify-center">
+                        <h3 className="text-2xl font-bold mb-3">{name}</h3>
+                        <p className="text-muted-foreground leading-relaxed mb-6">{desc}</p>
+                        {features.length > 0 && (
+                          <ul className="space-y-2">
+                            {features.map((f, fi) => (
+                              <li key={fi} className="flex items-center gap-2 text-sm">
+                                <Check className="h-4 w-4 text-primary shrink-0" />
+                                <span>{typeof f === 'string' ? f : String(f)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
                   </Card>
                 );
-              })
-            ) : (
-              <div className="text-center py-12 text-muted-foreground col-span-full">
-                <Wrench className="h-12 w-12 mx-auto mb-4 opacity-30" />
-                <p>{locale === 'ar' ? 'لا توجد خدمات حالياً' : locale === 'fr' ? 'Aucun service disponible' : 'No services available'}</p>
-              </div>
-            )}
-          </div>
-          <div className="mt-10 text-center">
-            <Button variant="outline" size="lg" onClick={() => setCurrentPage('services')} className="cursor-pointer">
-              {t.services.title}
-              <ArrowRight className="ml-2 h-4 w-4 rtl:rotate-180 rtl:ml-0 rtl:mr-2" />
-            </Button>
-          </div>
+              })}
+            </div>
+          )}
         </div>
       </section>
 

@@ -63,6 +63,7 @@ interface ServiceItem {
   icon: string | null;
   features: string | null;
   image: string | null;
+  formType: string;
   order: number;
   status: string;
 }
@@ -79,6 +80,7 @@ interface FormData {
   features_fr: string;
   features_ar: string;
   image: string;
+  formType: string;
   status: string;
   order: number;
 }
@@ -95,6 +97,7 @@ const emptyForm: FormData = {
   features_fr: '',
   features_ar: '',
   image: '',
+  formType: 'general',
   status: 'draft',
   order: 0,
 };
@@ -159,6 +162,7 @@ export function AdminServicesPage() {
       description_ar: description.ar || '',
       icon: item.icon || '',
       image: item.image || '',
+      formType: item.formType || 'general',
       features_en: features.en || '',
       features_fr: features.fr || '',
       features_ar: features.ar || '',
@@ -181,6 +185,7 @@ export function AdminServicesPage() {
         icon: form.icon || null,
         features: buildJsonField({ en: form.features_en, fr: form.features_fr, ar: form.features_ar }),
         image: form.image || null,
+        formType: form.formType,
         status: form.status,
         order: form.order,
       };
@@ -272,6 +277,7 @@ export function AdminServicesPage() {
                 <TableRow>
                   <TableHead>Icon</TableHead>
                   <TableHead>Title</TableHead>
+                  <TableHead>Type</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Order</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -280,7 +286,7 @@ export function AdminServicesPage() {
               <TableBody>
                 {filteredItems.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       No services found
                     </TableCell>
                   </TableRow>
@@ -292,6 +298,11 @@ export function AdminServicesPage() {
                       </TableCell>
                       <TableCell className="font-medium">
                         {getLocalizedValue(item.title, 'fr')}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-xs">
+                          {item.formType === 'import' ? 'Import' : item.formType === 'maintenance' ? 'Maintenance' : 'General'}
+                        </Badge>
                       </TableCell>
                       <TableCell>
                         <Badge variant={item.status === 'published' ? 'default' : 'secondary'}>
@@ -383,6 +394,23 @@ export function AdminServicesPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Form Type</Label>
+                <Select value={form.formType} onValueChange={(v) => updateForm('formType', v)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="general">General</SelectItem>
+                    <SelectItem value="import">Import</SelectItem>
+                    <SelectItem value="maintenance">Maintenance</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Determines which fields appear on the service request form for customers.
+                </p>
               </div>
 
               <ImageUpload

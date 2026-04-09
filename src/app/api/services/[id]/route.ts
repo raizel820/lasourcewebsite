@@ -62,6 +62,7 @@ export async function PUT(
         ...(body.icon !== undefined && { icon: body.icon ?? null }),
         ...(body.features !== undefined && { features: body.features ?? null }),
         ...(body.image !== undefined && { image: body.image ?? null }),
+        ...(body.formType !== undefined && { formType: body.formType }),
         ...(body.order !== undefined && { order: body.order }),
         ...(body.status !== undefined && { status: body.status }),
       },

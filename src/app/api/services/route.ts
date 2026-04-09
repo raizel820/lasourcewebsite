@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { title, description, icon, features, image, order, status } = body
+    const { title, description, icon, features, image, formType, order, status } = body
 
     if (!title || !description) {
       return NextResponse.json({ error: 'title and description are required' }, { status: 400 })
@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
         icon: icon || null,
         features: features || null,
         image: image || null,
+        formType: formType || 'general',
         order: order || 0,
         status: status || 'draft',
       },

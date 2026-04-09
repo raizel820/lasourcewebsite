@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Trash2, Loader2, Eye, Mail, Phone, Building } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Trash2, Loader2, Eye, Mail, Phone, Building, FileText, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
@@ -37,8 +38,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { getLocalizedValue } from '@/lib/helpers';
 
 const ADMIN_HEADERS = { Authorization: 'Bearer admin-token' };
 
@@ -56,6 +59,26 @@ interface LeadItem {
   machine: { id: string; name: string; slug: string } | null;
 }
 
+interface ServiceInquiryItem {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  serviceId: string;
+  service: { id: string; title: string; formType: string } | null;
+  pdfUrl: string | null;
+  pdfName: string | null;
+  productionLineName: string | null;
+  productionLineCapacity: string | null;
+  machinesList: string | null;
+  generalDescription: string | null;
+  totalCapacity: string | null;
+  status: string;
+  notes: string | null;
+  createdAt: string;
+}
+
 const STATUS_OPTIONS = ['new', 'contacted', 'qualified', 'closed'] as const;
 
 const STATUS_COLORS: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
@@ -66,35 +89,58 @@ const STATUS_COLORS: Record<string, 'default' | 'secondary' | 'destructive' | 'o
 };
 
 export function AdminLeadsPage() {
-  const [allItems, setAllItems] = useState<LeadItem[]>([]);
+  const [leads, setLeads] = useState<LeadItem[]>([]);
+  const [inquiries, setInquiries] = useState<ServiceInquiryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingInq, setLoadingInq] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [inqStatusFilter, setInqStatusFilter] = useState<string>('all');
   const [selectedLead, setSelectedLead] = useState<LeadItem | null>(null);
-  const [deleteItem, setDeleteItem] = useState<LeadItem | null>(null);
+  const [selectedInquiry, setSelectedInquiry] = useState<ServiceInquiryItem | null>(null);
+  const [deleteItem, setDeleteItem] = useState<{ type: 'lead' | 'inquiry'; id: string; name: string } | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
-  const filteredItems = allItems.filter(item => {
+  const filteredLeads = leads.filter(item => {
     if (statusFilter && statusFilter !== 'all' && item.status !== statusFilter) return false;
     return true;
   });
 
-  const fetchData = async () => {
+  const filteredInquiries = inquiries.filter(item => {
+    if (inqStatusFilter && inqStatusFilter !== 'all' && item.status !== inqStatusFilter) return false;
+    return true;
+  });
+
+  const fetchLeads = useCallback(async () => {
     try {
       const res = await fetch('/api/leads?limit=100', { headers: ADMIN_HEADERS });
       if (res.ok) {
         const data = await res.json();
-        setAllItems(data.data || []);
+        setLeads(data.data || []);
       }
     } catch {
       toast.error('Failed to fetch leads');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { fetchData(); }, []);
+  const fetchInquiries = useCallback(async () => {
+    try {
+      const res = await fetch('/api/service-inquiries?limit=100', { headers: ADMIN_HEADERS });
+      if (res.ok) {
+        const data = await res.json();
+        setInquiries(data.data || []);
+      }
+    } catch {
+      toast.error('Failed to fetch service inquiries');
+    } finally {
+      setLoadingInq(false);
+    }
+  }, []);
 
-  const handleStatusChange = async (leadId: string, newStatus: string) => {
+  useEffect(() => { fetchLeads(); fetchInquiries(); }, [fetchLeads, fetchInquiries]);
+
+  const handleLeadStatusChange = async (leadId: string, newStatus: string) => {
     setUpdatingStatus(leadId);
     try {
       const res = await fetch('/api/leads', {
@@ -104,7 +150,7 @@ export function AdminLeadsPage() {
       });
       if (res.ok) {
         toast.success(`Status updated to ${newStatus}`);
-        fetchData();
+        fetchLeads();
       } else {
         toast.error('Failed to update status');
       }
@@ -115,16 +161,70 @@ export function AdminLeadsPage() {
     }
   };
 
+  const handleInquiryStatusChange = async (inquiryId: string, newStatus: string) => {
+    setUpdatingStatus(inquiryId);
+    try {
+      const res = await fetch(`/api/service-inquiries/${inquiryId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...ADMIN_HEADERS },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) {
+        toast.success(`Status updated to ${newStatus}`);
+        fetchInquiries();
+      } else {
+        toast.error('Failed to update status');
+      }
+    } catch {
+      toast.error('An error occurred');
+    } finally {
+      setUpdatingStatus(null);
+    }
+  };
+
+  const handleInquiryNotes = async (inquiryId: string, notes: string) => {
+    try {
+      const res = await fetch(`/api/service-inquiries/${inquiryId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...ADMIN_HEADERS },
+        body: JSON.stringify({ notes }),
+      });
+      if (res.ok) {
+        toast.success('Notes saved');
+        fetchInquiries();
+      }
+    } catch {
+      toast.error('Failed to save notes');
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteItem) return;
     try {
-      const res = await fetch('/api/leads', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...ADMIN_HEADERS },
-        body: JSON.stringify({ id: deleteItem.id, status: 'deleted' }),
+      const endpoint = deleteItem.type === 'lead'
+        ? `/api/leads`
+        : `/api/service-inquiries/${deleteItem.id}`;
+
+      const method = deleteItem.type === 'lead' ? 'PUT' : 'DELETE';
+      const body = deleteItem.type === 'lead'
+        ? JSON.stringify({ id: deleteItem.id, status: 'deleted' })
+        : undefined;
+
+      const res = await fetch(endpoint, {
+        method,
+        headers: deleteItem.type === 'lead'
+          ? { 'Content-Type': 'application/json', ...ADMIN_HEADERS }
+          : ADMIN_HEADERS,
+        ...(body && { body }),
       });
-      // Since no DELETE endpoint exists, we show an error
-      toast.error('Delete is not supported via API. Change status instead.');
+
+      if (res.ok) {
+        toast.success(`${deleteItem.type === 'lead' ? 'Lead' : 'Inquiry'} deleted`);
+        if (deleteItem.type === 'lead') fetchLeads();
+        else fetchInquiries();
+      } else {
+        toast.error('Failed to delete');
+      }
     } catch {
       toast.error('An error occurred');
     }
@@ -136,123 +236,248 @@ export function AdminLeadsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Leads & Inquiries</h1>
-          <p className="text-muted-foreground">Manage contact form submissions</p>
+          <p className="text-muted-foreground">Manage contact form submissions and service requests</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Label className="text-sm text-muted-foreground">Filter by status:</Label>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              {STATUS_OPTIONS.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {s.charAt(0).toUpperCase() + s.slice(1)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex items-center gap-3">
+          <Badge variant="outline">{leads.length} Contact Leads</Badge>
+          <Badge variant="outline">{inquiries.length} Service Inquiries</Badge>
         </div>
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </div>
-      ) : (
-        <div className="border rounded-lg">
-          <ScrollArea className="max-h-[600px]">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>Subject</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredItems.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                      No leads found
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredItems.map((lead) => (
-                    <TableRow key={lead.id}>
-                      <TableCell className="font-medium">{lead.name}</TableCell>
-                      <TableCell>
-                        {lead.email ? (
-                          <span className="inline-flex items-center gap-1 text-sm">
-                            <Mail className="h-3 w-3" /> {lead.email}
-                          </span>
-                        ) : '-'}
-                      </TableCell>
-                      <TableCell>
-                        {lead.phone ? (
-                          <span className="inline-flex items-center gap-1 text-sm">
-                            <Phone className="h-3 w-3" /> {lead.phone}
-                          </span>
-                        ) : '-'}
-                      </TableCell>
-                      <TableCell>
-                        {lead.company ? (
-                          <span className="inline-flex items-center gap-1 text-sm">
-                            <Building className="h-3 w-3" /> {lead.company}
-                          </span>
-                        ) : '-'}
-                      </TableCell>
-                      <TableCell className="max-w-[150px] truncate">
-                        {lead.subject || lead.message.slice(0, 40) + '...'}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {new Date(lead.createdAt).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell>
-                        {updatingStatus === lead.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Select
-                            value={lead.status}
-                            onValueChange={(v) => handleStatusChange(lead.id, v)}
-                          >
-                            <SelectTrigger className="w-28 h-8">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {STATUS_OPTIONS.map((s) => (
-                                <SelectItem key={s} value={s}>
-                                  {s.charAt(0).toUpperCase() + s.slice(1)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => setSelectedLead(lead)} className="cursor-pointer">
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setDeleteItem(lead)} className="cursor-pointer text-destructive hover:text-destructive">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
+      <Tabs defaultValue="inquiries">
+        <TabsList>
+          <TabsTrigger value="leads" className="gap-2">
+            <Mail className="h-4 w-4" />
+            Contact Leads
+            {leads.length > 0 && <Badge variant="secondary" className="ml-1">{leads.length}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="inquiries" className="gap-2">
+            <Wrench className="h-4 w-4" />
+            Service Inquiries
+            {inquiries.length > 0 && <Badge variant="secondary" className="ml-1">{inquiries.length}</Badge>}
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Contact Leads Tab */}
+        <TabsContent value="leads" className="mt-4 space-y-4">
+          <div className="flex items-center gap-2">
+            <Label className="text-sm text-muted-foreground">Filter:</Label>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="border rounded-lg">
+              <ScrollArea className="max-h-[500px]">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Subject</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </ScrollArea>
-        </div>
-      )}
+                  </TableHeader>
+                  <TableBody>
+                    {filteredLeads.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                          No leads found
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredLeads.map((lead) => (
+                        <TableRow key={lead.id}>
+                          <TableCell className="font-medium">{lead.name}</TableCell>
+                          <TableCell className="max-w-[150px] truncate">{lead.email || '-'}</TableCell>
+                          <TableCell className="max-w-[120px] truncate">{lead.phone || '-'}</TableCell>
+                          <TableCell className="max-w-[150px] truncate">
+                            {lead.subject || lead.message.slice(0, 40) + '...'}
+                          </TableCell>
+                          <TableCell className="text-sm whitespace-nowrap">
+                            {new Date(lead.createdAt).toLocaleDateString()}
+                          </TableCell>
+                          <TableCell>
+                            {updatingStatus === lead.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Select
+                                value={lead.status}
+                                onValueChange={(v) => handleLeadStatusChange(lead.id, v)}
+                              >
+                                <SelectTrigger className="w-28 h-8">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {STATUS_OPTIONS.map((s) => (
+                                    <SelectItem key={s} value={s}>
+                                      {s.charAt(0).toUpperCase() + s.slice(1)}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button size="sm" variant="ghost" onClick={() => setSelectedLead(lead)} className="cursor-pointer">
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => setDeleteItem({ type: 'lead', id: lead.id, name: lead.name })} className="cursor-pointer text-destructive hover:text-destructive">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Service Inquiries Tab */}
+        <TabsContent value="inquiries" className="mt-4 space-y-4">
+          <div className="flex items-center gap-2">
+            <Label className="text-sm text-muted-foreground">Filter:</Label>
+            <Select value={inqStatusFilter} onValueChange={setInqStatusFilter}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {loadingInq ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="border rounded-lg">
+              <ScrollArea className="max-h-[500px]">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Company</TableHead>
+                      <TableHead>Service</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>PDF</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredInquiries.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                          No service inquiries found
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredInquiries.map((inq) => {
+                        const serviceTitle = inq.service
+                          ? getLocalizedValue(inq.service.title, 'fr')
+                          : 'Unknown';
+                        return (
+                          <TableRow key={inq.id}>
+                            <TableCell className="font-medium">
+                              <div className="flex items-center gap-2">
+                                {inq.name}
+                                {inq.status === 'new' && (
+                                  <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0" />
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell className="max-w-[120px] truncate">{inq.company || '-'}</TableCell>
+                            <TableCell className="max-w-[150px] truncate">{serviceTitle}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="text-[10px]">
+                                {inq.service?.formType === 'import' ? 'Import'
+                                  : inq.service?.formType === 'maintenance' ? 'Maintenance'
+                                  : 'General'}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {inq.pdfName ? (
+                                <Badge variant="secondary" className="text-[10px] gap-1">
+                                  <FileText className="h-3 w-3" /> PDF
+                                </Badge>
+                              ) : '-'}
+                            </TableCell>
+                            <TableCell className="text-sm whitespace-nowrap">
+                              {new Date(inq.createdAt).toLocaleDateString()}
+                            </TableCell>
+                            <TableCell>
+                              {updatingStatus === inq.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Select
+                                  value={inq.status}
+                                  onValueChange={(v) => handleInquiryStatusChange(inq.id, v)}
+                                >
+                                  <SelectTrigger className="w-28 h-8">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {STATUS_OPTIONS.map((s) => (
+                                      <SelectItem key={s} value={s}>
+                                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <Button size="sm" variant="ghost" onClick={() => setSelectedInquiry(inq)} className="cursor-pointer">
+                                  <Eye className="h-4 w-4" />
+                                </Button>
+                                <Button size="sm" variant="ghost" onClick={() => setDeleteItem({ type: 'inquiry', id: inq.id, name: inq.name })} className="cursor-pointer text-destructive hover:text-destructive">
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
       {/* Lead Detail Dialog */}
       <Dialog open={!!selectedLead} onOpenChange={() => setSelectedLead(null)}>
@@ -318,7 +543,7 @@ export function AdminLeadsPage() {
                 <Select
                   value={selectedLead.status}
                   onValueChange={(v) => {
-                    handleStatusChange(selectedLead.id, v);
+                    handleLeadStatusChange(selectedLead.id, v);
                     setSelectedLead({ ...selectedLead, status: v });
                   }}
                 >
@@ -339,13 +564,207 @@ export function AdminLeadsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Service Inquiry Detail Dialog */}
+      <Dialog open={!!selectedInquiry} onOpenChange={() => setSelectedInquiry(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Service Inquiry Details</DialogTitle>
+          </DialogHeader>
+          {selectedInquiry && (
+            <div className="space-y-4">
+              {/* Customer Info */}
+              <div>
+                <h4 className="text-sm font-semibold mb-2">Customer Information</h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Name</p>
+                    <p className="font-medium">{selectedInquiry.name}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Status</p>
+                    <Badge variant={STATUS_COLORS[selectedInquiry.status] || 'secondary'}>
+                      {selectedInquiry.status}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Email</p>
+                    <p className="font-medium">{selectedInquiry.email || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Phone</p>
+                    <p className="font-medium">{selectedInquiry.phone || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Company</p>
+                    <p className="font-medium">{selectedInquiry.company || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Submitted</p>
+                    <p className="font-medium">{new Date(selectedInquiry.createdAt).toLocaleString()}</p>
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              {/* Service Info */}
+              <div>
+                <h4 className="text-sm font-semibold mb-2">Service Details</h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Service</p>
+                    <p className="font-medium">
+                      {selectedInquiry.service
+                        ? getLocalizedValue(selectedInquiry.service.title, 'fr')
+                        : 'Unknown'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Form Type</p>
+                    <Badge variant="outline">
+                      {selectedInquiry.service?.formType === 'import' ? 'Import'
+                        : selectedInquiry.service?.formType === 'maintenance' ? 'Maintenance'
+                        : 'General'}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              {/* PDF */}
+              {selectedInquiry.pdfUrl && (
+                <>
+                  <Separator />
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-1">Attached PDF</p>
+                    <a
+                      href={selectedInquiry.pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
+                    >
+                      <FileText className="h-4 w-4" />
+                      {selectedInquiry.pdfName || 'View PDF'}
+                    </a>
+                  </div>
+                </>
+              )}
+
+              {/* Import/Maintenance details */}
+              {(selectedInquiry.productionLineName || selectedInquiry.machinesList || selectedInquiry.generalDescription || selectedInquiry.totalCapacity) && (
+                <>
+                  <Separator />
+                  <div>
+                    <h4 className="text-sm font-semibold mb-2">Request Details</h4>
+                    <div className="space-y-3">
+                      {selectedInquiry.productionLineName && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">Production Line</p>
+                          <p className="text-sm">{getLocalizedValue(selectedInquiry.productionLineName, 'fr')}</p>
+                        </div>
+                      )}
+                      {selectedInquiry.productionLineCapacity && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">Capacity Description</p>
+                          <p className="text-sm">{selectedInquiry.productionLineCapacity}</p>
+                        </div>
+                      )}
+                      {selectedInquiry.machinesList && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">Selected Machines</p>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {tryParseMachines(selectedInquiry.machinesList).map((m, i) => (
+                              <Badge key={i} variant="secondary" className="text-xs">
+                                {getLocalizedValue(m.name, 'fr')}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {selectedInquiry.generalDescription && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">General Description</p>
+                          <div className="mt-1 rounded-md bg-muted p-3 text-sm whitespace-pre-wrap">
+                            {selectedInquiry.generalDescription}
+                          </div>
+                        </div>
+                      )}
+                      {selectedInquiry.totalCapacity && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">Total Capacity</p>
+                          <p className="text-sm">{selectedInquiry.totalCapacity}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* Notes */}
+              {selectedInquiry.notes && (
+                <>
+                  <Separator />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Notes</p>
+                    <p className="text-sm">{selectedInquiry.notes}</p>
+                  </div>
+                </>
+              )}
+
+              {/* Actions */}
+              <div className="flex items-center justify-between pt-4 border-t">
+                <div className="flex-1 mr-4">
+                  <Label className="text-sm text-muted-foreground">Admin Notes</Label>
+                  <Textarea
+                    value={selectedInquiry.notes || ''}
+                    onChange={(e) => {
+                      setSelectedInquiry({ ...selectedInquiry, notes: e.target.value });
+                    }}
+                    placeholder="Add internal notes..."
+                    rows={2}
+                    className="mt-1"
+                  />
+                </div>
+                <div className="flex flex-col gap-2 shrink-0 pt-5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleInquiryNotes(selectedInquiry.id, selectedInquiry.notes || '')}
+                    className="cursor-pointer"
+                  >
+                    Save Notes
+                  </Button>
+                  <Select
+                    value={selectedInquiry.status}
+                    onValueChange={(v) => {
+                      handleInquiryStatusChange(selectedInquiry.id, v);
+                      setSelectedInquiry({ ...selectedInquiry, status: v });
+                    }}
+                  >
+                    <SelectTrigger className="w-32 h-8">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_OPTIONS.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {s.charAt(0).toUpperCase() + s.slice(1)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Delete Confirmation */}
       <AlertDialog open={!!deleteItem} onOpenChange={() => setDeleteItem(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Lead</AlertDialogTitle>
+            <AlertDialogTitle>Delete {deleteItem?.type === 'lead' ? 'Lead' : 'Inquiry'}</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this lead from {deleteItem?.name || ''}? This action cannot be undone.
+              Are you sure you want to delete this {deleteItem?.type || 'item'} from {deleteItem?.name || ''}? This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -358,4 +777,14 @@ export function AdminLeadsPage() {
       </AlertDialog>
     </div>
   );
+}
+
+function tryParseMachines(machinesList: string): Array<{ id: string; name: string }> {
+  try {
+    const parsed = JSON.parse(machinesList);
+    if (Array.isArray(parsed)) return parsed;
+    return [];
+  } catch {
+    return [];
+  }
 }
