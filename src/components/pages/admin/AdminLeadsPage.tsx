@@ -69,14 +69,19 @@ interface ServiceInquiryItem {
   service: { id: string; title: string; formType: string } | null;
   pdfUrl: string | null;
   pdfName: string | null;
-  productionLineName: string | null;
-  productionLineCapacity: string | null;
-  machinesList: string | null;
+  itemsList: string | null;
   generalDescription: string | null;
   totalCapacity: string | null;
   status: string;
   notes: string | null;
   createdAt: string;
+}
+
+interface ParsedItem {
+  name: string;
+  quantity?: string;
+  brand?: string;
+  specs?: string;
 }
 
 const STATUS_OPTIONS = ['new', 'contacted', 'qualified', 'closed'] as const;
@@ -389,7 +394,7 @@ export function AdminLeadsPage() {
                       <TableHead>Company</TableHead>
                       <TableHead>Service</TableHead>
                       <TableHead>Type</TableHead>
-                      <TableHead>PDF</TableHead>
+                      <TableHead>Items</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -407,6 +412,8 @@ export function AdminLeadsPage() {
                         const serviceTitle = inq.service
                           ? getLocalizedValue(inq.service.title, 'fr')
                           : 'Unknown';
+                        const parsedItems = tryParseItems(inq.itemsList);
+                        const itemCount = parsedItems.length;
                         return (
                           <TableRow key={inq.id}>
                             <TableCell className="font-medium">
@@ -427,11 +434,9 @@ export function AdminLeadsPage() {
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              {inq.pdfName ? (
-                                <Badge variant="secondary" className="text-[10px] gap-1">
-                                  <FileText className="h-3 w-3" /> PDF
-                                </Badge>
-                              ) : '-'}
+                              <Badge variant="secondary" className="text-[10px]">
+                                {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                              </Badge>
                             </TableCell>
                             <TableCell className="text-sm whitespace-nowrap">
                               {new Date(inq.createdAt).toLocaleDateString()}
@@ -566,7 +571,7 @@ export function AdminLeadsPage() {
 
       {/* Service Inquiry Detail Dialog */}
       <Dialog open={!!selectedInquiry} onOpenChange={() => setSelectedInquiry(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Service Inquiry Details</DialogTitle>
           </DialogHeader>
@@ -649,49 +654,63 @@ export function AdminLeadsPage() {
                 </>
               )}
 
-              {/* Import/Maintenance details */}
-              {(selectedInquiry.productionLineName || selectedInquiry.machinesList || selectedInquiry.generalDescription || selectedInquiry.totalCapacity) && (
+              {/* Items List (the customer's requested items) */}
+              {selectedInquiry.itemsList && (
                 <>
                   <Separator />
                   <div>
-                    <h4 className="text-sm font-semibold mb-2">Request Details</h4>
-                    <div className="space-y-3">
-                      {selectedInquiry.productionLineName && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">Production Line</p>
-                          <p className="text-sm">{getLocalizedValue(selectedInquiry.productionLineName, 'fr')}</p>
-                        </div>
-                      )}
-                      {selectedInquiry.productionLineCapacity && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">Capacity Description</p>
-                          <p className="text-sm">{selectedInquiry.productionLineCapacity}</p>
-                        </div>
-                      )}
-                      {selectedInquiry.machinesList && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">Selected Machines</p>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {tryParseMachines(selectedInquiry.machinesList).map((m, i) => (
-                              <Badge key={i} variant="secondary" className="text-xs">
-                                {getLocalizedValue(m.name, 'fr')}
+                    <h4 className="text-sm font-semibold mb-2">
+                      {selectedInquiry.service?.formType === 'import'
+                        ? 'Items to Import'
+                        : selectedInquiry.service?.formType === 'maintenance'
+                          ? 'Items to Maintain'
+                          : 'Requested Items'}
+                    </h4>
+                    <div className="space-y-2">
+                      {tryParseItems(selectedInquiry.itemsList).map((item, i) => (
+                        <div key={i} className="rounded-md border p-3 bg-muted/30 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <p className="font-medium text-sm">{item.name}</p>
+                            {item.quantity && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                Qty: {item.quantity}
                               </Badge>
-                            ))}
+                            )}
                           </div>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                            {item.brand && (
+                              <span><strong>Brand:</strong> {item.brand}</span>
+                            )}
+                            {item.specs && (
+                              <span><strong>Specs:</strong> {item.specs}</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* Additional Details */}
+              {(selectedInquiry.generalDescription || selectedInquiry.totalCapacity) && (
+                <>
+                  <Separator />
+                  <div>
+                    <h4 className="text-sm font-semibold mb-2">Additional Details</h4>
+                    <div className="space-y-3">
+                      {selectedInquiry.totalCapacity && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">Desired Capacity</p>
+                          <p className="text-sm">{selectedInquiry.totalCapacity}</p>
                         </div>
                       )}
                       {selectedInquiry.generalDescription && (
                         <div>
-                          <p className="text-sm text-muted-foreground">General Description</p>
+                          <p className="text-sm text-muted-foreground">Additional Notes</p>
                           <div className="mt-1 rounded-md bg-muted p-3 text-sm whitespace-pre-wrap">
                             {selectedInquiry.generalDescription}
                           </div>
-                        </div>
-                      )}
-                      {selectedInquiry.totalCapacity && (
-                        <div>
-                          <p className="text-sm text-muted-foreground">Total Capacity</p>
-                          <p className="text-sm">{selectedInquiry.totalCapacity}</p>
                         </div>
                       )}
                     </div>
@@ -704,7 +723,7 @@ export function AdminLeadsPage() {
                 <>
                   <Separator />
                   <div>
-                    <p className="text-sm text-muted-foreground">Notes</p>
+                    <p className="text-sm text-muted-foreground">Admin Notes</p>
                     <p className="text-sm">{selectedInquiry.notes}</p>
                   </div>
                 </>
@@ -779,9 +798,10 @@ export function AdminLeadsPage() {
   );
 }
 
-function tryParseMachines(machinesList: string): Array<{ id: string; name: string }> {
+function tryParseItems(itemsList: string | null): ParsedItem[] {
+  if (!itemsList) return [];
   try {
-    const parsed = JSON.parse(machinesList);
+    const parsed = JSON.parse(itemsList);
     if (Array.isArray(parsed)) return parsed;
     return [];
   } catch {

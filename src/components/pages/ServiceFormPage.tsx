@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { ArrowLeft, CheckCircle, Upload, X, Loader2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle, Upload, X, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -17,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useAppStore } from '@/lib/store';
 import { getTranslations } from '@/lib/i18n';
 import { getLocalizedValue } from '@/lib/helpers';
@@ -31,17 +30,12 @@ interface ServiceItem {
   formType: string;
 }
 
-interface MachineItem {
+interface CustomerItem {
   id: string;
   name: string;
-  slug: string;
-}
-
-interface ProductionLineItem {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
+  quantity: string;
+  brand: string;
+  specs: string;
 }
 
 export function ServiceFormPage() {
@@ -50,8 +44,6 @@ export function ServiceFormPage() {
   const sf = t.serviceForm;
 
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [machines, setMachines] = useState<MachineItem[]>([]);
-  const [productionLines, setProductionLines] = useState<ProductionLineItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -65,25 +57,18 @@ export function ServiceFormPage() {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfName, setPdfName] = useState<string | null>(null);
-  const [productionLineId, setProductionLineId] = useState('');
-  const [productionLineDesc, setProductionLineDesc] = useState('');
-  const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>([]);
+  const [customerItems, setCustomerItems] = useState<CustomerItem[]>([]);
   const [generalDescription, setGeneralDescription] = useState('');
   const [totalCapacity, setTotalCapacity] = useState('');
 
   // Errors
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Fetch data
+  // Fetch services
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [servicesRes, machinesRes, plRes] = await Promise.all([
-          fetch('/api/services?status=published'),
-          fetch('/api/machines?status=published&limit=100'),
-          fetch('/api/production-lines?status=published&limit=50'),
-        ]);
-
+        const servicesRes = await fetch('/api/services?status=published');
         if (servicesRes.ok) {
           const data = await servicesRes.json();
           setServices(data.data || []);
@@ -92,14 +77,6 @@ export function ServiceFormPage() {
             const found = data.data.find((s: ServiceItem) => s.id === currentSlug);
             if (found) setSelectedServiceId(found.id);
           }
-        }
-        if (machinesRes.ok) {
-          const data = await machinesRes.json();
-          setMachines(data.data || []);
-        }
-        if (plRes.ok) {
-          const data = await plRes.json();
-          setProductionLines(data.data || []);
         }
       } catch {
         // ignore
@@ -117,32 +94,48 @@ export function ServiceFormPage() {
 
   const formType = selectedService?.formType || 'general';
 
-  const toggleMachine = useCallback((machineId: string) => {
-    setSelectedMachineIds((prev) =>
-      prev.includes(machineId)
-        ? prev.filter((id) => id !== machineId)
-        : [...prev, machineId]
-    );
+  // Dynamic item list management
+  const addCustomerItem = useCallback(() => {
+    setCustomerItems((prev) => [
+      ...prev,
+      { id: `item-${Date.now()}`, name: '', quantity: '', brand: '', specs: '' },
+    ]);
   }, []);
 
-  const handlePdfChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const removeCustomerItem = useCallback((itemId: string) => {
+    setCustomerItems((prev) => prev.filter((item) => item.id !== itemId));
+  }, []);
 
-    if (file.type !== 'application/pdf') {
-      toast.error(sf.errorFile);
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error(sf.errorFile);
-      return;
-    }
+  const updateCustomerItem = useCallback(
+    (itemId: string, field: keyof CustomerItem, value: string) => {
+      setCustomerItems((prev) =>
+        prev.map((item) => (item.id === itemId ? { ...item, [field]: value } : item))
+      );
+    },
+    []
+  );
 
-    setPdfFile(file);
-    setPdfName(file.name);
-    setPdfUrl(null); // will be uploaded on submit
-    setErrors((prev) => ({ ...prev, pdf: '' }));
-  }, [sf.errorFile]);
+  const handlePdfChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (file.type !== 'application/pdf') {
+        toast.error(sf.errorFile);
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(sf.errorFile);
+        return;
+      }
+
+      setPdfFile(file);
+      setPdfName(file.name);
+      setPdfUrl(null);
+      setErrors((prev) => ({ ...prev, pdf: '' }));
+    },
+    [sf.errorFile]
+  );
 
   const removePdf = useCallback(() => {
     setPdfFile(null);
@@ -173,7 +166,8 @@ export function ServiceFormPage() {
   const validate = useCallback((): boolean => {
     const newErrors: Record<string, string> = {};
     if (!name.trim()) newErrors.name = sf.errorName;
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) newErrors.email = sf.errorEmail;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      newErrors.email = sf.errorEmail;
     if (!selectedServiceId) newErrors.service = sf.errorService;
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -186,18 +180,15 @@ export function ServiceFormPage() {
     try {
       const uploadedUrl = await uploadPdf();
 
-      const machinesList = selectedMachineIds.length > 0
-        ? JSON.stringify(
-            selectedMachineIds
-              .map((id) => {
-                const m = machines.find((mc) => mc.id === id);
-                return m ? { id: m.id, name: m.name } : null;
-              })
-              .filter(Boolean)
-          )
-        : null;
-
-      const selectedPL = productionLines.find((pl) => pl.id === productionLineId);
+      // Build items list — only include items that have at least a name
+      const validItems = customerItems
+        .filter((item) => item.name.trim())
+        .map((item) => ({
+          name: item.name.trim(),
+          quantity: item.quantity.trim() || undefined,
+          brand: item.brand.trim() || undefined,
+          specs: item.specs.trim() || undefined,
+        }));
 
       const body = {
         name: name.trim(),
@@ -207,10 +198,7 @@ export function ServiceFormPage() {
         serviceId: selectedServiceId,
         pdfUrl: uploadedUrl || null,
         pdfName: pdfName || null,
-        productionLineId: productionLineId || null,
-        productionLineName: selectedPL ? selectedPL.name : null,
-        productionLineCapacity: productionLineDesc || null,
-        machinesList,
+        itemsList: validItems.length > 0 ? JSON.stringify(validItems) : null,
         generalDescription: generalDescription.trim() || null,
         totalCapacity: totalCapacity.trim() || null,
       };
@@ -232,7 +220,20 @@ export function ServiceFormPage() {
     } finally {
       setSubmitting(false);
     }
-  }, [validate, uploadPdf, selectedMachineIds, machines, productionLines, productionLineId, productionLineDesc, name, email, phone, company, selectedServiceId, pdfName, generalDescription, totalCapacity, sf]);
+  }, [
+    validate,
+    uploadPdf,
+    customerItems,
+    name,
+    email,
+    phone,
+    company,
+    selectedServiceId,
+    pdfName,
+    generalDescription,
+    totalCapacity,
+    sf,
+  ]);
 
   if (loading) {
     return (
@@ -261,7 +262,9 @@ export function ServiceFormPage() {
       <div className="container mx-auto px-4 py-20 max-w-lg text-center">
         <CheckCircle className="h-16 w-16 text-green-500 mx-auto mb-6" />
         <h1 className="text-2xl font-bold mb-3">{sf.success.split('!')[0]}!</h1>
-        <p className="text-muted-foreground mb-8">{sf.success.split('!').slice(1).join('!').trim()}</p>
+        <p className="text-muted-foreground mb-8">
+          {sf.success.split('!').slice(1).join('!').trim()}
+        </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <Button
             variant="outline"
@@ -275,9 +278,7 @@ export function ServiceFormPage() {
               setPdfFile(null);
               setPdfUrl(null);
               setPdfName(null);
-              setProductionLineId('');
-              setProductionLineDesc('');
-              setSelectedMachineIds([]);
+              setCustomerItems([]);
               setGeneralDescription('');
               setTotalCapacity('');
             }}
@@ -293,7 +294,7 @@ export function ServiceFormPage() {
     );
   }
 
-  const selectedPL = productionLines.find((pl) => pl.id === productionLineId);
+  const isImportOrMaintenance = formType === 'import' || formType === 'maintenance';
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl">
@@ -331,9 +332,11 @@ export function ServiceFormPage() {
                   <span className="flex items-center gap-2">
                     {getLocalizedValue(svc.title, locale)}
                     <Badge variant="outline" className="text-[10px] px-1.5 py-0 ml-1">
-                      {svc.formType === 'import' ? sf.typeImport
-                        : svc.formType === 'maintenance' ? sf.typeMaintenance
-                        : sf.typeGeneral}
+                      {svc.formType === 'import'
+                        ? sf.typeImport
+                        : svc.formType === 'maintenance'
+                          ? sf.typeMaintenance
+                          : sf.typeGeneral}
                     </Badge>
                   </span>
                 </SelectItem>
@@ -357,7 +360,10 @@ export function ServiceFormPage() {
             <Input
               id="name"
               value={name}
-              onChange={(e) => { setName(e.target.value); setErrors((p) => ({ ...p, name: '' })); }}
+              onChange={(e) => {
+                setName(e.target.value);
+                setErrors((p) => ({ ...p, name: '' }));
+              }}
               placeholder={sf.fullName}
               className={cn(errors.name && 'border-destructive')}
             />
@@ -373,7 +379,10 @@ export function ServiceFormPage() {
                 id="email"
                 type="email"
                 value={email}
-                onChange={(e) => { setEmail(e.target.value); setErrors((p) => ({ ...p, email: '' })); }}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setErrors((p) => ({ ...p, email: '' }));
+                }}
                 placeholder={sf.emailAddress}
                 className={cn(errors.email && 'border-destructive')}
               />
@@ -405,6 +414,186 @@ export function ServiceFormPage() {
         </CardContent>
       </Card>
 
+      {/* Dynamic fields based on formType: Import / Maintenance — customer lists their own items */}
+      {isImportOrMaintenance && (
+        <Card className="mb-6">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">
+              {formType === 'import' ? sf.importFields : sf.maintenanceFields}
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {formType === 'import' ? sf.importSubtitle : sf.maintenanceSubtitle}
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Items List */}
+            <div>
+              <Label className="mb-3 block">
+                {formType === 'import' ? sf.importFields : sf.maintenanceFields}
+              </Label>
+
+              {customerItems.length === 0 ? (
+                <div className="text-center py-6 border-2 border-dashed rounded-lg">
+                  <p className="text-sm text-muted-foreground mb-3">{sf.noItems}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={addCustomerItem}
+                    className="cursor-pointer"
+                  >
+                    <Plus className="mr-1 h-4 w-4" />
+                    {sf.addItem}
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {customerItems.map((item, index) => (
+                    <div
+                      key={item.id}
+                      className="border rounded-lg p-4 bg-muted/30 space-y-3 relative"
+                    >
+                      {/* Item header with index and remove */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-muted-foreground">
+                          #{index + 1}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeCustomerItem(item.id)}
+                          className="cursor-pointer text-muted-foreground hover:text-destructive h-7 w-7 p-0"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      {/* Item Name */}
+                      <div>
+                        <Label className="text-xs text-muted-foreground">
+                          {sf.itemName} *
+                        </Label>
+                        <Input
+                          value={item.name}
+                          onChange={(e) =>
+                            updateCustomerItem(item.id, 'name', e.target.value)
+                          }
+                          placeholder={sf.itemNamePlaceholder}
+                          className="mt-1"
+                        />
+                      </div>
+
+                      {/* Quantity + Brand row */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <Label className="text-xs text-muted-foreground">
+                            {sf.itemQuantity}
+                          </Label>
+                          <Input
+                            value={item.quantity}
+                            onChange={(e) =>
+                              updateCustomerItem(item.id, 'quantity', e.target.value)
+                            }
+                            placeholder={sf.itemQuantityPlaceholder}
+                            className="mt-1"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground">
+                            {sf.itemBrand}
+                          </Label>
+                          <Input
+                            value={item.brand}
+                            onChange={(e) =>
+                              updateCustomerItem(item.id, 'brand', e.target.value)
+                            }
+                            placeholder={sf.itemBrandPlaceholder}
+                            className="mt-1"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Specifications */}
+                      <div>
+                        <Label className="text-xs text-muted-foreground">
+                          {sf.itemSpecs}
+                        </Label>
+                        <Input
+                          value={item.specs}
+                          onChange={(e) =>
+                            updateCustomerItem(item.id, 'specs', e.target.value)
+                          }
+                          placeholder={sf.itemSpecsPlaceholder}
+                          className="mt-1"
+                        />
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Add another item button */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={addCustomerItem}
+                    className="cursor-pointer w-full border-dashed"
+                  >
+                    <Plus className="mr-1 h-4 w-4" />
+                    {sf.addItem}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Desired Capacity (import only) */}
+            {formType === 'import' && (
+              <div>
+                <Label htmlFor="capacity">{sf.totalCapacity}</Label>
+                <Input
+                  id="capacity"
+                  value={totalCapacity}
+                  onChange={(e) => setTotalCapacity(e.target.value)}
+                  placeholder={sf.totalCapacityPlaceholder}
+                />
+              </div>
+            )}
+
+            {/* Additional Notes */}
+            <div>
+              <Label>
+                {formType === 'maintenance'
+                  ? sf.maintenanceDescOptional
+                  : sf.generalDescription}
+              </Label>
+              <Textarea
+                value={generalDescription}
+                onChange={(e) => setGeneralDescription(e.target.value)}
+                placeholder={sf.generalDescriptionPlaceholder}
+                rows={4}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* General form — simple description */}
+      {formType === 'general' && (
+        <Card className="mb-6">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">{sf.generalDescription}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              value={generalDescription}
+              onChange={(e) => setGeneralDescription(e.target.value)}
+              placeholder={sf.generalDescriptionPlaceholder}
+              rows={5}
+            />
+          </CardContent>
+        </Card>
+      )}
+
       {/* PDF Upload */}
       <Card className="mb-6">
         <CardHeader className="pb-3">
@@ -415,7 +604,12 @@ export function ServiceFormPage() {
             <div className="flex items-center gap-3 p-3 bg-muted rounded-md">
               <CheckCircle className="h-5 w-5 text-green-500 shrink-0" />
               <span className="text-sm flex-1 truncate">{pdfName}</span>
-              <Button variant="ghost" size="sm" onClick={removePdf} className="cursor-pointer text-muted-foreground hover:text-destructive shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={removePdf}
+                className="cursor-pointer text-muted-foreground hover:text-destructive shrink-0"
+              >
                 <X className="h-4 w-4" />
               </Button>
             </div>
@@ -424,7 +618,9 @@ export function ServiceFormPage() {
               <label className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-6 cursor-pointer hover:bg-muted/50 transition-colors">
                 <Upload className="h-8 w-8 text-muted-foreground mb-2" />
                 <span className="text-sm font-medium">{sf.uploadPdf}</span>
-                <span className="text-xs text-muted-foreground mt-1">{sf.uploadPdfHint}</span>
+                <span className="text-xs text-muted-foreground mt-1">
+                  {sf.uploadPdfHint}
+                </span>
                 <input
                   type="file"
                   accept=".pdf"
@@ -439,97 +635,6 @@ export function ServiceFormPage() {
           )}
         </CardContent>
       </Card>
-
-      {/* Dynamic fields based on formType */}
-      {(formType === 'import' || formType === 'maintenance') && (
-        <Card className="mb-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg">
-              {formType === 'import' ? sf.importFields : sf.maintenanceFields}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Production Line Select */}
-            {formType === 'import' && (
-              <div>
-                <Label>{sf.productionLine}</Label>
-                <Select value={productionLineId} onValueChange={setProductionLineId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={sf.selectProductionLine} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {productionLines.map((pl) => (
-                      <SelectItem key={pl.id} value={pl.id}>
-                        {getLocalizedValue(pl.name, locale)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {/* Description & Capacity (import) */}
-            {formType === 'import' && (
-              <div>
-                <Label>{sf.productionLineDesc}</Label>
-                <Textarea
-                  value={productionLineDesc}
-                  onChange={(e) => setProductionLineDesc(e.target.value)}
-                  placeholder={sf.productionLineDescPlaceholder}
-                  rows={3}
-                />
-              </div>
-            )}
-
-            {/* Machines Multi-select */}
-            <div>
-              <Label className="mb-3 block">{sf.listMachines}</Label>
-              <div className="max-h-48 overflow-y-auto rounded-md border p-3 space-y-2 custom-scrollbar">
-                {machines.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{sf.noFile}</p>
-                ) : (
-                  machines.map((machine) => (
-                    <label
-                      key={machine.id}
-                      className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/50 transition-colors cursor-pointer"
-                    >
-                      <Checkbox
-                        checked={selectedMachineIds.includes(machine.id)}
-                        onCheckedChange={() => toggleMachine(machine.id)}
-                      />
-                      <span className="text-sm">{getLocalizedValue(machine.name, locale)}</span>
-                    </label>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* General Description */}
-            <div>
-              <Label>{formType === 'maintenance' ? sf.maintenanceDescOptional : sf.generalDescription}</Label>
-              <Textarea
-                value={generalDescription}
-                onChange={(e) => setGeneralDescription(e.target.value)}
-                placeholder={sf.generalDescriptionPlaceholder}
-                rows={4}
-              />
-            </div>
-
-            {/* Total Capacity (import only) */}
-            {formType === 'import' && (
-              <div>
-                <Label htmlFor="capacity">{sf.totalCapacity}</Label>
-                <Input
-                  id="capacity"
-                  value={totalCapacity}
-                  onChange={(e) => setTotalCapacity(e.target.value)}
-                  placeholder={sf.totalCapacityPlaceholder}
-                />
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
 
       {/* Submit */}
       <Button

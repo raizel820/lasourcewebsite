@@ -43,7 +43,10 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error('Error fetching service inquiries:', error);
-    return NextResponse.json({ error: 'Failed to fetch service inquiries' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to fetch service inquiries' },
+      { status: 500 }
+    );
   }
 }
 
@@ -59,16 +62,16 @@ export async function POST(req: NextRequest) {
       serviceId,
       pdfUrl,
       pdfName,
-      productionLineId,
-      productionLineName,
-      productionLineCapacity,
-      machinesList,
+      itemsList,
       generalDescription,
       totalCapacity,
     } = body;
 
     if (!name || !serviceId) {
-      return NextResponse.json({ error: 'Name and serviceId are required' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Name and serviceId are required' },
+        { status: 400 }
+      );
     }
 
     const inquiry = await db.serviceInquiry.create({
@@ -80,10 +83,7 @@ export async function POST(req: NextRequest) {
         serviceId,
         pdfUrl: pdfUrl || null,
         pdfName: pdfName || null,
-        productionLineId: productionLineId || null,
-        productionLineName: productionLineName || null,
-        productionLineCapacity: productionLineCapacity || null,
-        machinesList: machinesList || null,
+        itemsList: itemsList || null,
         generalDescription: generalDescription || null,
         totalCapacity: totalCapacity || null,
       },
@@ -93,6 +93,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ data: inquiry }, { status: 201 });
   } catch (error) {
     console.error('Error creating service inquiry:', error);
-    return NextResponse.json({ error: 'Failed to create service inquiry' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to create service inquiry' },
+      { status: 500 }
+    );
   }
 }
