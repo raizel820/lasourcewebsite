@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import archiver from 'archiver';
-import { readdir, stat } from 'fs/promises';
-import { createReadStream, existsSync } from 'fs';
+import { readdir } from 'fs/promises';
+import { existsSync } from 'fs';
 import { join } from 'path';
 
 // Admin auth
@@ -77,18 +77,8 @@ export async function GET(req: NextRequest) {
       );
     });
 
-    // Add database file
-    stat(dbPath)
-      .then((s) => {
-        archive.append(createReadStream(dbPath), {
-          name: 'database/custom.db',
-          size: s.size,
-        });
-      })
-      .catch(() => {
-        // fallback
-        archive.file(dbPath, { name: 'database/custom.db' });
-      });
+    // Add database file (synchronous — loads file into archive)
+    archive.file(dbPath, { name: 'database/custom.db' });
 
     // Add all upload files
     for (const file of filesToBackup) {
@@ -111,6 +101,7 @@ export async function GET(req: NextRequest) {
       { name: 'backup-manifest.json' }
     );
 
+    // Finalize AFTER all files are added synchronously
     archive.finalize();
   });
 }
