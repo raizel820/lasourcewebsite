@@ -17,6 +17,7 @@ import {
   Settings,
   ArrowLeft,
   LogOut,
+  DatabaseBackup,
 } from 'lucide-react';
 import {
   Sidebar,
@@ -53,6 +54,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'gallery', label: 'Gallery', icon: Image, href: '/eurl/lasource/gallery' },
   { id: 'leads', label: 'Leads', icon: MessageSquare, href: '/eurl/lasource/leads' },
   { id: 'settings', label: 'Settings', icon: Settings, href: '/eurl/lasource/settings' },
+  { id: 'backup', label: 'Backup', icon: DatabaseBackup, href: '/eurl/lasource/backup' },
 ];
 
 export function AdminSidebar() {

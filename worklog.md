@@ -59,3 +59,30 @@ Stage Summary:
 - Admin panel shows items count in table and full item details in dialog
 - All translations updated for EN/FR/AR
 - App compiles and runs successfully
+
+---
+Task ID: 3
+Agent: Main Agent
+Task: Create and implement backup/restore/reset system
+
+Work Log:
+- Installed archiver (ZIP creation) and adm-zip (ZIP extraction) packages
+- Created GET /api/backup route: creates in-memory ZIP with SQLite DB + all upload files (images, PDFs, documents) + backup-manifest.json
+- Created POST /api/backup/restore route: accepts ZIP upload, extracts database/custom.db to db/ folder, extracts all public/* files to public/uploads/
+- Created POST /api/backup/reset route: supports two modes — "database only" (clears DB) and "full reset" (clears DB + deletes all upload files)
+- Created AdminBackupPage component with 3 cards: Download Backup, Restore Backup, Reset Application
+- Download backup creates timestamped .zip file (lasource-backup-YYYY-MM-DDTHH-MM-SS.zip)
+- Restore shows file picker, file size, warning about overwriting, success details
+- Reset has two buttons with AlertDialog confirmations: "Reset Database Only" and "Full Reset (Data + Files)"
+- Added "How It Works" info card with 3-step guide
+- Added Backup page to AdminSidebar navigation with DatabaseBackup icon
+- All routes require admin auth (Bearer admin-token)
+- Verified lint passes with no errors
+
+Stage Summary:
+- Full backup system implemented: download .zip, restore from .zip, reset app
+- Backup ZIP structure: database/custom.db + public/uploads/* + backup-manifest.json
+- Admin page at /eurl/lasource/backup with clean card-based UI
+- Backup link added to admin sidebar navigation
+- All operations protected by admin authentication
+- App compiles and runs successfully
