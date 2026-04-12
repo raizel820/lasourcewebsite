@@ -18,19 +18,14 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Label } from '@/components/ui/label';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const ADMIN_HEADERS = { Authorization: 'Bearer admin-token' };
 
@@ -49,6 +44,10 @@ export function AdminBackupPage() {
     details?: Record<string, string>;
   } | null>(null);
 
+  // Reset dialog state
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [resetMode, setResetMode] = useState<'db' | 'full'>('db');
+
   // ---- DOWNLOAD BACKUP ----
   const handleDownload = useCallback(async () => {
     setDownloading(true);
@@ -63,12 +62,10 @@ export function AdminBackupPage() {
         throw new Error(err.error || 'Failed to create backup');
       }
 
-      // Get filename from Content-Disposition header
       const disposition = res.headers.get('content-disposition') || '';
       const filenameMatch = disposition.match(/filename="(.+?)"/);
       const filename = filenameMatch ? filenameMatch[1] : `lasource-backup-${Date.now()}.zip`;
 
-      // Download the file
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -144,14 +141,19 @@ export function AdminBackupPage() {
   }, [selectedFile]);
 
   // ---- RESET APP ----
-  const handleReset = useCallback(async (resetFiles: boolean) => {
+  const openResetDialog = useCallback((mode: 'db' | 'full') => {
+    setResetMode(mode);
+    setResetDialogOpen(true);
+  }, []);
+
+  const handleReset = useCallback(async () => {
     setResetting(true);
     setLastResult(null);
     try {
       const res = await fetch('/api/backup/reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...ADMIN_HEADERS },
-        body: JSON.stringify({ resetFiles }),
+        body: JSON.stringify({ resetFiles: resetMode === 'full' }),
       });
 
       const data = await res.json();
@@ -174,8 +176,9 @@ export function AdminBackupPage() {
       toast.error(message);
     } finally {
       setResetting(false);
+      setResetDialogOpen(false);
     }
-  }, []);
+  }, [resetMode]);
 
   return (
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
@@ -382,112 +385,104 @@ export function AdminBackupPage() {
           </p>
 
           <div className="flex flex-wrap gap-3">
-            {/* Reset data only */}
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  disabled={resetting}
-                  variant="destructive"
-                  className="cursor-pointer"
-                  size="lg"
-                >
-                  {resetting ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="mr-2 h-4 w-4" />
-                  )}
-                  Reset Database Only
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-red-500" />
-                    Reset Database?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription asChild>
-                    <div className="space-y-2">
-                      <p>
-                        This will <strong>delete all data</strong> from the database including:
-                      </p>
-                      <ul className="list-disc list-inside text-sm space-y-1 ml-2">
-                        <li>All machines, production lines, and categories</li>
-                        <li>All news posts, projects, and services</li>
-                        <li>All partners, FAQs, and leads</li>
-                        <li>All service inquiries</li>
-                        <li>Site settings</li>
-                      </ul>
-                      <p className="font-semibold text-red-600 dark:text-red-400">
-                        Uploaded files (images, PDFs) will NOT be deleted.
-                      </p>
-                    </div>
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => handleReset(false)}
-                    className="cursor-pointer bg-destructive text-white hover:bg-destructive/90"
-                  >
-                    Yes, Reset Database
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <Button
+              onClick={() => openResetDialog('db')}
+              disabled={resetting}
+              variant="destructive"
+              className="cursor-pointer"
+              size="lg"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Reset Database Only
+            </Button>
 
-            {/* Full reset */}
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  disabled={resetting}
-                  variant="destructive"
-                  className="cursor-pointer"
-                  size="lg"
-                >
-                  {resetting ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <RotateCcw className="mr-2 h-4 w-4" />
-                  )}
-                  Full Reset (Data + Files)
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-red-500" />
-                    Full Application Reset?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription asChild>
-                    <div className="space-y-2">
-                      <p>
-                        This will <strong>permanently delete everything</strong>:
-                      </p>
-                      <ul className="list-disc list-inside text-sm space-y-1 ml-2">
-                        <li>All database data (machines, news, leads, settings, etc.)</li>
-                        <li>All uploaded files (images, PDFs, documents)</li>
-                        <li>Everything in the uploads folder</li>
-                      </ul>
-                      <p className="font-bold text-red-600 dark:text-red-400 text-base">
-                        This action CANNOT be undone!
-                      </p>
-                    </div>
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => handleReset(true)}
-                    className="cursor-pointer bg-destructive text-white hover:bg-destructive/90"
-                  >
-                    Yes, Reset Everything
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <Button
+              onClick={() => openResetDialog('full')}
+              disabled={resetting}
+              variant="destructive"
+              className="cursor-pointer"
+              size="lg"
+            >
+              <RotateCcw className="mr-2 h-4 w-4" />
+              Full Reset (Data + Files)
+            </Button>
           </div>
         </CardContent>
       </Card>
+
+      {/* ---- RESET CONFIRMATION DIALOG ---- */}
+      <Dialog open={resetDialogOpen} onOpenChange={(open) => { if (!open && !resetting) setResetDialogOpen(false); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-red-500" />
+              {resetMode === 'db' ? 'Reset Database?' : 'Full Application Reset?'}
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-3">
+                {resetMode === 'db' ? (
+                  <>
+                    <p>
+                      This will <strong>delete all data</strong> from the database including:
+                    </p>
+                    <ul className="list-disc list-inside text-sm space-y-1 ml-2">
+                      <li>All machines, production lines, and categories</li>
+                      <li>All news posts, projects, and services</li>
+                      <li>All partners, FAQs, and leads</li>
+                      <li>All service inquiries</li>
+                      <li>Site settings</li>
+                    </ul>
+                    <p className="font-semibold text-red-600 dark:text-red-400">
+                      Uploaded files (images, PDFs) will NOT be deleted.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      This will <strong>permanently delete everything</strong>:
+                    </p>
+                    <ul className="list-disc list-inside text-sm space-y-1 ml-2">
+                      <li>All database data (machines, news, leads, settings, etc.)</li>
+                      <li>All uploaded files (images, PDFs, documents)</li>
+                      <li>Everything in the uploads folder</li>
+                    </ul>
+                    <p className="font-bold text-red-600 dark:text-red-400 text-base">
+                      This action CANNOT be undone!
+                    </p>
+                  </>
+                )}
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setResetDialogOpen(false)}
+              disabled={resetting}
+              className="cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleReset}
+              disabled={resetting}
+              className="cursor-pointer"
+            >
+              {resetting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Resetting...
+                </>
+              ) : resetMode === 'db' ? (
+                'Yes, Reset Database'
+              ) : (
+                'Yes, Reset Everything'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Info Card */}
       <Card>
